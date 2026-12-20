@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title> Pharmaceutical Intelligence</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; background: #f4f7fb; color: #172033; }
+    header { background: #173b68; color: white; padding: 24px 5%; }
+    header h1 { margin: 0 0 7px; font-size: 25px; }
+    header p { margin: 0; color: #dbeafe; }
+    main { max-width: 1000px; margin: 28px auto; padding: 0 18px; }
+    .panel { background: white; border: 1px solid #e1e7ef; border-radius: 12px; padding: 22px; margin-bottom: 18px; box-shadow: 0 3px 14px rgba(20,40,70,.05); }
+    .mode-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .mode { border: 1px solid #b9c8dc; border-radius: 9px; padding: 13px 18px; background: white; cursor: pointer; font-weight: 700; }
+    .mode.active { background: #173b68; color: white; border-color: #173b68; }
+    label { display: block; font-weight: 700; margin: 18px 0 8px; }
+    input:not([type=checkbox]) { width: 100%; padding: 13px; border: 1px solid #b9c8dc; border-radius: 8px; font-size: 16px; }
+    textarea { width: 100%; min-height: 66px; padding: 11px 13px; border: 1px solid #b9c8dc; border-radius: 8px; font: 16px Arial, sans-serif; resize: vertical; }
+    .patient-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+    .patient-grid .wide { grid-column: 1 / -1; }
+    button.search { margin-top: 14px; background: #1764ad; color: white; border: 0; border-radius: 8px; padding: 12px 22px; font-size: 15px; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .hint { color: #5d6b7d; font-size: 13px; line-height: 1.5; }
+    .notice { background: #fff7e6; border-left: 4px solid #e6a23c; padding: 12px; border-radius: 5px; margin: 12px 0; line-height: 1.5; }
+    .result { border: 1px solid #e0e7ef; border-radius: 9px; padding: 16px; margin: 13px 0; }
+    .result h3 { margin: 0 0 10px; color: #173b68; }
+    .field { margin: 9px 0; line-height: 1.5; white-space: pre-line; }
+    .field strong { display: block; margin-bottom: 3px; }
+    .error { color: #b42318; }
+    .hidden { display: none; }
+    a { color: #1764ad; overflow-wrap: anywhere; }
+    footer { text-align: center; color: #657286; padding: 20px; font-size: 12px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Pharmaceutical Intelligence System</h1>
+  <p>Medicine information retrieval catalogue</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Choose search type</h2>
+    <div class="mode-row">
+      <button class="mode active" id="symptomMode" onclick="setMode('symptom')">Search based on symptoms</button>
+      <button class="mode" id="medicineMode" onclick="setMode('medicine')">Search based on medicine</button>
+    </div>
+
+    <div id="symptomForm">
+      <label for="symptoms">Enter symptoms</label>
+      <input id="symptoms" placeholder="Example: headache and fever">
+      <p class="hint">Searches the documented USES text in MID.xlsx for similar wording. It does not diagnose or select a treatment.</p>
+      <h3>Patient safety details</h3>
+      <p class="hint">Optional. Any details you enter will be sent with the search as context. The catalogue cannot verify personal safety or medicine interactions.</p>
+      <div class="patient-grid">
+        <div><label for="age">Age (years) <span class="hint">optional</span></label><input id="age" type="number" min="0" max="120" placeholder="Example: 35"></div>
+        <div><label for="allergies">Allergies <span class="hint">optional</span></label><input id="allergies" placeholder="List allergies, if any"></div>
+        <div class="wide"><label for="medicines">Current medicines <span class="hint">optional</span></label><textarea id="medicines" placeholder="List current medicines, if any"></textarea></div>
+        <div class="wide"><label for="conditions">Other conditions (optional)</label><textarea id="conditions" placeholder="For example: asthma, diabetes, kidney or liver conditions"></textarea></div>
+      </div>
+      <label><input id="pregnant" type="checkbox" style="width:auto; padding:0"> Pregnant or breastfeeding</label>
+      <button class="search" onclick="searchSymptoms()">Search medicine information</button>
+    </div>
+
+    <div id="medicineForm" class="hidden">
+      <label for="medicine">Enter medicine name</label>
+      <input id="medicine" placeholder="Example: Metformin">
+      <p class="hint">Shows the documented uses for the medicine name you enter.</p>
+      <button class="search" onclick="searchMedicine()">Show medicine uses</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Search results</h2>
+    <div id="results"><p class="hint">Choose a search mode and enter your search.</p></div>
+  </section>
+</main>
+<footer>MID Pharmaceutical Intelligence · Local academic prototype</footer>
+
+<script>
+let currentMode = "symptom";
+
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById("symptomMode").classList.toggle("active", mode === "symptom");
+  document.getElementById("medicineMode").classList.toggle("active", mode === "medicine");
+  document.getElementById("symptomForm").classList.toggle("hidden", mode !== "symptom");
+  document.getElementById("medicineForm").classList.toggle("hidden", mode !== "medicine");
+  document.getElementById("results").innerHTML = '<p class="hint">Enter your search to view results.</p>';
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, ch => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  }[ch]));
+}
+
+function field(label, value) {
+  if (!value) return "";
+  return `<div class="field"><strong>${escapeHtml(label)}</strong>${escapeHtml(value)}</div>`;
+}
+
+async function searchSymptoms() {
+  const symptoms = document.getElementById("symptoms").value.trim();
+  if (symptoms.length < 3) return showError("Please enter at least 3 characters for symptoms.");
+  const age = document.getElementById("age").value;
+  const allergies = document.getElementById("allergies").value.trim();
+  const current_medicines = document.getElementById("medicines").value.trim();
+  if (age && (Number(age) < 0 || Number(age) > 120)) return showError("Please enter an age from 0 to 120 years.");
+  const payload = {symptoms, top_k: 10, min_similarity: 0.10};
+  if (age) payload.age = Number(age);
+  if (allergies) payload.allergies = allergies;
+  if (current_medicines) payload.current_medicines = current_medicines;
+  const conditions = document.getElementById("conditions").value.trim();
+  if (conditions) payload.conditions = conditions;
+  if (document.getElementById("pregnant").checked) payload.pregnant_or_breastfeeding = true;
+  await sendSearch("/analyze", payload);
+}
+
+async function searchMedicine() {
+  const medicine = document.getElementById("medicine").value.trim();
+  if (medicine.length < 2) return showError("Please enter at least 2 characters for the medicine name.");
+  try {
+    setLoading(true);
+    const response = await fetch(`/medicine-search?q=${encodeURIComponent(medicine)}&limit=20`);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Medicine search failed.");
+    renderMedicineResults(data);
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+async function sendSearch(url, body) {
+  try {
+    setLoading(true);
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body)
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "Search failed.");
+    renderSymptomResults(data);
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+function setLoading(isLoading) {
+  document.querySelectorAll("button.search").forEach(button => button.disabled = isLoading);
+  if (isLoading) document.getElementById("results").innerHTML = "<p>Searching catalogue. Please wait...</p>";
+}
+
+function showError(message) {
+  document.getElementById("results").innerHTML = `<p class="error">${escapeHtml(message)}</p>`;
+}
+
+function renderSymptomResults(data) {
+  let html = `<p><strong>Status:</strong> ${escapeHtml(data.status)}</p>`;
+  if (data.message) html += `<p>${escapeHtml(data.message)}</p>`;
+  if (data.patient_context) {
+    const context = data.patient_context;
+    const details = Object.entries(context).map(([key, value]) => `${key.replaceAll("_", " ")}: ${value === true ? "Yes" : value}`).join("; ");
+    html += `<div class="notice"><strong>Patient details included:</strong> ${escapeHtml(details)}<br>${escapeHtml(data.patient_context_notice || "")}</div>`;
+  }
+  if (!data.results || data.results.length === 0) {
+    html += "<p>No catalogue matches were returned.</p>";
+  } else {
+    data.results.forEach(item => {
+      html += `<article class="result">
+        <h3>${escapeHtml(item.medicine_name)}</h3>
+        ${field("Ingredients", item.ingredients)}
+        ${field("Documented uses in MID.xlsx", item.documented_uses)}
+        ${field("Recorded side effects", item.side_effects)}
+        ${field("Text similarity (not clinical confidence)", item.text_similarity_score)}
+        ${item.source_link ? `<div class="field"><strong>Source</strong><a href="${escapeHtml(item.source_link)}" target="_blank" rel="noopener">Open source record</a></div>` : ""}
+        <p class="hint">${escapeHtml(item.notice || "")}</p>
+      </article>`;
+    });
+  }
+  html += `<p class="hint">${escapeHtml((data.limitations || []).join(" "))}</p>`;
+  document.getElementById("results").innerHTML = html;
+}
+
+function renderMedicineResults(data) {
+  if (!data.results || data.results.length === 0) {
+    document.getElementById("results").innerHTML = "<p>No medicine with that name was found.</p>";
+    return;
+  }
+  const medicines = new Map();
+  const addUniqueText = (list, value) => {
+    String(value || "").split(/[\n;]+|(?<=[.!?])\s+/).forEach(part => {
+      const text = part.trim();
+      const key = text.toLowerCase().replace(/[^a-z0-9]+/g, "");
+      if (key && !list.some(existing => existing.toLowerCase().replace(/[^a-z0-9]+/g, "") === key)) list.push(text);
+    });
+  };
+  data.results.forEach(item => {
+    const name = String(item.medicine_name || item.name || "").trim();
+    const key = name.toLowerCase().replace(/[^a-z0-9]+/g, "");
+    if (!key) return;
+    if (!medicines.has(key)) medicines.set(key, {name, uses: [], benefits: []});
+    const medicine = medicines.get(key);
+    addUniqueText(medicine.uses, item.uses);
+    addUniqueText(medicine.benefits, item.benefits);
+  });
+  let html = "";
+  medicines.forEach(item => {
+    const uses = item.uses.join("\n") || "No documented uses are available for this medicine.";
+    const benefits = item.benefits.join("\n") || "No documented benefits are available for this medicine.";
+    html += `<article class="result"><h3>${escapeHtml(item.name)}</h3>${field("Uses", uses)}${field("Benefits", benefits)}</article>`;
+  });
+  document.getElementById("results").innerHTML = html;
+}</script>
+</body>
+</html>
